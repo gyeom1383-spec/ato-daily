@@ -148,10 +148,11 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
     }
-    .install-banner-text { font-size: 13px; line-height: 1.4; }
-    .install-banner-text strong { display: block; font-size: 14px; font-weight: 700; margin-bottom: 2px; }
+    .install-banner-text { flex: 1; font-size: 12.5px; line-height: 1.42; color: #D5DDE8; }
+    .install-banner-text strong { display: block; font-size: 13.5px; font-weight: 700; color: #FFFFFF; margin-bottom: 2px; }
+    .install-banner-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .install-banner-btn {
       background: var(--blue);
       color: #fff;
@@ -163,6 +164,38 @@
       cursor: pointer;
       white-space: nowrap;
     }
+    .install-banner-close {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: none;
+      background: rgba(255, 255, 255, 0.12);
+      color: #CBD5E1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .ios-share-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--blue-soft);
+      color: var(--blue-dark);
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-weight: 700;
+      vertical-align: middle;
+    }
+    .inapp-warn {
+      background: var(--red-soft);
+      color: #9E1C28;
+      border-radius: 13px;
+      padding: 12px 13px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .inapp-warn strong { display: block; margin-bottom: 3px; }
 
     /* Edition Meta */
     .edition-bar {
@@ -1135,7 +1168,8 @@
       volumeOff: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>`,
       lock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
       download: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
-      spark: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z"/></svg>`
+      spark: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z"/></svg>`,
+      iosShare: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><polyline points="7 8 12 3 17 8"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>`
     };
 
     // =========================================================================
@@ -2191,8 +2225,31 @@
       modal: null,
       toast: null,
       deferredPrompt: null,
-      showInstallBanner: false
+      showInstallBanner: false,
+      installDismissed: false
     };
+
+    // Detect iPhone Safari / In-App Browser / Standalone PWA mode
+    function detectInstallEnv() {
+      const ua = navigator.userAgent || '';
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches
+        || window.navigator.standalone === true;
+      const isIOS = /iPhone|iPad|iPod/i.test(ua)
+        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isAndroid = /Android/i.test(ua);
+      const isInApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line|DaumApps/i.test(ua);
+      const isMobile = isIOS || isAndroid || window.innerWidth <= 520;
+      return { isStandalone, isIOS, isAndroid, isInApp, isMobile };
+    }
+
+    function syncInstallBanner() {
+      const env = detectInstallEnv();
+      if (env.isStandalone || ui.installDismissed) {
+        ui.showInstallBanner = false;
+      } else {
+        ui.showInstallBanner = Boolean(ui.deferredPrompt || env.isIOS || env.isMobile);
+      }
+    }
 
     function showToast(msg) {
       ui.toast = msg;
@@ -2213,7 +2270,10 @@
 
       if (newRank.idx > prevRank.idx) {
         SFX.levelUp();
-        ui.modal = { type: 'evolution', data: { prevRank, newRank, gained: amount, reasonText } };
+        ui.modal = {
+          type: 'evolution',
+          data: { prevRank, newRank, gained: amount, reasonText }
+        };
       }
     }
 
@@ -2389,14 +2449,33 @@
         pubBtn = state.issuedTodayTier >= 3 ? '오늘의 종합 완전판 다시 보기' : '종합 완전판 1면 발행하기 (+24명)';
       }
 
+      const env = detectInstallEnv();
+      let installTitle = '아토 브리핑을 홈 화면에 설치하세요';
+      let installSub = '앱 아이콘으로 매일 아침 바로 열어볼 수 있어요';
+      let installBtn = '설치 방법';
+      if (env.isInApp) {
+        installTitle = 'Safari · Chrome으로 열면 앱 설치 가능';
+        installSub = '카톡·네이버 안에서는 홈 화면 추가가 제한돼요';
+        installBtn = '여는 법';
+      } else if (env.isIOS) {
+        installTitle = '아이폰 홈 화면에 앱으로 추가하세요';
+        installSub = 'Safari 하단 공유 버튼 → 홈 화면에 추가';
+        installBtn = '설치 방법';
+      } else if (ui.deferredPrompt) {
+        installBtn = '바로 설치';
+      }
+
       return `
         ${ui.showInstallBanner ? `
           <div class="install-banner">
             <div class="install-banner-text">
-              <strong>아토 브리핑을 홈 화면에 설치하세요</strong>
-              앱 아이콘으로 매일 아침 바로 열어볼 수 있어요
+              <strong>${installTitle}</strong>
+              ${installSub}
             </div>
-            <button class="install-banner-btn" onclick="triggerInstall()">설치</button>
+            <div class="install-banner-actions">
+              <button class="install-banner-btn" onclick="triggerInstall()">${installBtn}</button>
+              <button class="install-banner-close" aria-label="설치 배너 닫기" onclick="dismissInstallBanner()">${ICONS.close}</button>
+            </div>
           </div>
         ` : ''}
 
@@ -2952,11 +3031,27 @@
           <button class="btn btn-primary" onclick="closeModal()">확인</button>
         `;
       } else if (type === 'install') {
+        const env = detectInstallEnv();
         content = `
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><strong style="font-size:16px;">스마트폰 홈 화면에 설치하기</strong><button class="icon-btn" onclick="closeModal()">${ICONS.close}</button></div>
-          <div style="display:flex;flex-direction:column;gap:12px;font-size:13.5px;color:var(--ink-2);line-height:1.55;margin-bottom:16px;">
-            <div style="background:var(--surface-sub);padding:13px;border-radius:13px;"><strong style="color:var(--ink);display:block;margin-bottom:4px;">아이폰 (Safari)</strong>1. 하단 <strong>공유 버튼(네모 위 화살표)</strong> 탭<br/>2. 아래로 내려 <strong>홈 화면에 추가</strong> 선택 → <strong>추가</strong></div>
-            <div style="background:var(--surface-sub);padding:13px;border-radius:13px;"><strong style="color:var(--ink);display:block;margin-bottom:4px;">안드로이드 (Chrome)</strong>1. 우측 상단 <strong>메뉴(⋮)</strong> 탭<br/>2. <strong>앱 설치</strong> 또는 <strong>홈 화면에 추가</strong> 선택</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><strong style="font-size:16px;">${env.isIOS ? '아이폰 홈 화면에 설치하기' : '스마트폰 홈 화면에 설치하기'}</strong><button class="icon-btn" onclick="closeModal()">${ICONS.close}</button></div>
+          <div style="display:flex;flex-direction:column;gap:12px;font-size:13.5px;color:var(--ink-2);line-height:1.6;margin-bottom:16px;">
+            ${env.isInApp ? `
+              <div class="inapp-warn">
+                <strong>먼저 Safari(또는 Chrome)로 열어주세요</strong>
+                현재 카카오톡·네이버 등 앱 내부 브라우저에서는 홈 화면 추가 메뉴가 보이지 않습니다. 오른쪽 아래 <strong>나침반(Safari)</strong> 또는 <strong>메뉴(⋯) → 다른 브라우저로 열기</strong>를 먼저 눌러주세요.
+              </div>
+            ` : ''}
+            <div style="background:var(--surface-sub);border:1px solid ${env.isIOS ? '#CFE2FF' : 'var(--line)'};padding:14px;border-radius:14px;">
+              <strong style="color:var(--ink);display:block;margin-bottom:6px;">아이폰 (Safari 필수)</strong>
+              1. 화면 맨 아래 가운데 <span class="ios-share-inline">${ICONS.iosShare} 공유 버튼</span>을 탭하세요.<br/>
+              2. 메뉴를 아래로 스크롤해 <strong>홈 화면에 추가</strong>를 누르세요.<br/>
+              3. 오른쪽 위 <strong>추가</strong>를 누르면 바탕화면에 아토 아이콘이 생깁니다.
+            </div>
+            <div style="background:var(--surface-sub);border:1px solid var(--line);padding:14px;border-radius:14px;">
+              <strong style="color:var(--ink);display:block;margin-bottom:6px;">안드로이드 (Chrome)</strong>
+              1. 우측 상단 <strong>메뉴(⋮)</strong> 탭<br/>
+              2. <strong>앱 설치</strong> 또는 <strong>홈 화면에 추가</strong> 선택
+            </div>
           </div>
           ${ui.deferredPrompt ? `<button class="btn btn-primary" style="margin-bottom:8px;" onclick="triggerInstall()">지금 바로 앱 설치하기</button>` : ''}
           <button class="btn btn-ghost" onclick="closeModal()">닫기</button>
@@ -3117,11 +3212,18 @@
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showToast('index.html 다운로드를 시작했어요.');
+        URL.revokeObjectURL(url);
+        SFX.ok();
+        showToast('최신 index.html 파일이 내려받아졌어요.');
       } catch (e) {
-        showToast('이 환경에서는 코드 에디터 복사로 저장해 주세요.');
+        showToast('파일 저장에 실패했어요. 코드 탭에서 복사해 주세요.');
       }
+    };
+    window.dismissInstallBanner = () => {
+      SFX.tap();
+      ui.installDismissed = true;
+      ui.showInstallBanner = false;
+      render();
     };
     window.triggerInstall = async () => {
       if (ui.deferredPrompt) {
@@ -3180,7 +3282,13 @@
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       ui.deferredPrompt = e;
-      ui.showInstallBanner = true;
+      syncInstallBanner();
+      render();
+    });
+
+    window.addEventListener('appinstalled', () => {
+      ui.deferredPrompt = null;
+      ui.showInstallBanner = false;
       render();
     });
 
@@ -3195,6 +3303,7 @@
       .catch(() => {});
 
     window.onload = function () {
+      syncInstallBanner();
       render();
       if (!state.seenIntro) {
         startIntroMovie();
