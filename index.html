@@ -2162,9 +2162,11 @@
         editorName: '에디터',
         deliveryTime: '07:40',
         subscribers: 12,
+        lastEditionDate: null,
         completedToday: [],
         issuedTodayTier: 0,
         collectedTerms: [],
+        termBank: [],
         archive: [],
         demoPreviewAll: false
       };
@@ -2186,6 +2188,21 @@
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
     }
 
+    // 새 날짜 호수(today.json)가 배달되면 오늘의 완료 상태만 새로 시작하고, 구독자·발행함·용어 도감은 유지
+    function syncEditionState(edition) {
+      if (!edition || !edition.shortDate) return;
+      if (!Array.isArray(state.termBank)) state.termBank = [];
+      if (state.lastEditionDate && state.lastEditionDate !== edition.shortDate) {
+        state.completedToday = [];
+        state.issuedTodayTier = 0;
+        state.lastEditionDate = edition.shortDate;
+        saveState();
+      } else if (!state.lastEditionDate) {
+        state.lastEditionDate = edition.shortDate;
+        saveState();
+      }
+    }
+
     function getRank(subs = state.subscribers) {
       let current = RANKS[0];
       for (const r of RANKS) {
@@ -2202,8 +2219,12 @@
       return getSectionArticles(sec).filter(a => state.completedToday.includes(a.id)).length;
     }
 
+    function getTodayDoneCount() {
+      return EDITION.articles.filter(a => state.completedToday.includes(a.id)).length;
+    }
+
     function getAvailablePublishTier() {
-      const n = state.completedToday.length;
+      const n = getTodayDoneCount();
       if (n === 0) return 0;
       if (n >= EDITION.articles.length) return 3;
       if (n >= 3) return 2;
@@ -2318,8 +2339,18 @@
     function completeLesson() {
       const L = ui.lesson;
       const art = EDITION.articles.find(a => a.id === L.articleId);
+      if (!Array.isArray(state.termBank)) state.termBank = [];
       art.terms.forEach(t => {
         if (!state.collectedTerms.includes(t.term)) state.collectedTerms.push(t.term);
+        if (!state.termBank.some(b => b.term === t.term)) {
+          state.termBank.push({
+            term: t.term,
+            def: t.def,
+            example: t.example || '',
+            section: art.section || 'economy',
+            cat: art.category
+          });
+        }
       });
 
       if (!L.reviewMode && !state.completedToday.includes(L.articleId)) {
@@ -2336,7 +2367,7 @@
     }
 
     function openPublishModal() {
-      if (state.completedToday.length === 0) {
+      if (getTodayDoneCount() === 0) {
         showToast('오늘 기사를 1편 이상 완료하면 1면을 발행할 수 있어요.');
         return;
       }
@@ -2427,7 +2458,7 @@
       const polArts = getSectionArticles('politics');
       const ecoDone = getSectionDoneCount('economy');
       const polDone = getSectionDoneCount('politics');
-      const totalDone = state.completedToday.length;
+      const totalDone = getTodayDoneCount();
       const totalCount = EDITION.articles.length;
 
       const activeArts = ui.homeSection === 'politics' ? polArts : ecoArts;
@@ -2683,14 +2714,25 @@
     }
 
     function renderGlossary() {
-      const allTerms = EDITION.articles.flatMap(a =>
-        a.terms.map(t => ({
-          ...t,
-          section: a.section || 'economy',
-          cat: a.category,
-          collected: state.collectedTerms.includes(t.term)
-        }))
-      );
+      const termMap = new Map();
+      EDITION.articles.forEach(a => {
+        a.terms.forEach(t => {
+          if (!termMap.has(t.term)) {
+            termMap.set(t.term, {
+              ...t,
+              section: a.section || 'economy',
+              cat: a.category,
+              collected: state.collectedTerms.includes(t.term)
+            });
+          }
+        });
+      });
+      (state.termBank || []).forEach(t => {
+        if (!termMap.has(t.term)) {
+          termMap.set(t.term, { ...t, collected: true });
+        }
+      });
+      const allTerms = Array.from(termMap.values());
       const ecoCount = allTerms.filter(t => t.section === 'economy').length;
       const polCount = allTerms.filter(t => t.section === 'politics').length;
 
@@ -3297,12 +3339,14 @@
       .then(data => {
         if (data && Array.isArray(data.articles) && data.articles.length > 0) {
           EDITION = data;
+          syncEditionState(EDITION);
           render();
         }
       })
       .catch(() => {});
 
     window.onload = function () {
+      syncEditionState(EDITION);
       syncInstallBanner();
       render();
       if (!state.seenIntro) {
