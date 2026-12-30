@@ -1,0 +1,26 @@
+{
+  "name": "아토 브리핑 (ATO DAILY)",
+  "short_name": "아토 브리핑",
+  "description": "매일 5분, 최신 경제·정치 기사를 단계별로 읽고 나만의 신문 1면을 발행하는 문해력 학습 앱",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F2F4F6",
+  "theme_color": "#3182F6",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
