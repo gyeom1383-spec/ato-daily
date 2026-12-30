@@ -1,0 +1,44 @@
+name: ATO Daily News Auto Update
+
+on:
+
+매일 새벽 06:00 KST (UTC 21:00) 자동 실행
+
+schedule:
+- cron: '0 21 * * *'
+
+GitHub Actions 탭에서 'Run workflow' 버튼으로 언제든 수동 실행 가능
+
+workflow_dispatch:
+
+permissions:
+contents: write
+
+jobs:
+update-daily-news:
+runs-on: ubuntu-latest
+steps:
+- name: 저장소 코드 가져오기
+uses: actions/checkout@v4
+
+  - name: Python 3.11 환경 준비
+    uses: actions/setup-python@v5
+    with:
+      python-version: '3.11'
+
+  - name: 최신 경제·정치 기사 수집 및 today.json 생성
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    run: python scripts/generate_daily.py
+
+  - name: 변경된 today.json 자동 커밋 및 푸시 (Vercel 자동 배포 트리거)
+    run: |
+      git config user.name "ato-daily-bot"
+      git config user.email "ato-daily-bot@users.noreply.github.com"
+      git add today.json
+      if git diff --staged --quiet; then
+        echo "변경된 내용이 없어 커밋을 건너뜁니다."
+      else
+        git commit -m "chore: update today.json ($(TZ='Asia/Seoul' date +'%Y-%m-%d'))"
+        git push
+      fi
